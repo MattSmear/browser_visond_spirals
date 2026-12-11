@@ -810,6 +810,15 @@ const SpiralSound = (() => {
     src = makeSource(W.waves, () => ({ ...set }));
     src.copy = () => makeSource(W.waves, () => ({ ...set }), { offline: true });     // Save clip's sound: a copy of its own, off line
     Sonify.addSource(src);
+    // Save clip puts the dot, the wheel and the key over each frame, drawn for the frame's time (Matt, 2026-12-11: "it's
+    // saving out without the lookup table & the dot")
+    if (typeof Clip !== "undefined" && Clip.addLayer) Clip.addLayer((t) => {
+      if (!set.draw || !cv) return null;
+      draw(t);
+      if (cv.style.display === "none") return null;
+      const B = panelBox();
+      return { canvas: cv, x: B.x, y: B.y, w: B.w, h: B.h };
+    });
     settingsUI();
     if (set.prog >= 0) useProgram(set.prog, (t) => { if (ui && ui.instText) ui.instText.textContent = t; });   // (from the address)
     const btn = document.getElementById("sonify");
@@ -1656,6 +1665,48 @@ const SpiralSound = (() => {
         }
         ok(`Save clip's sound, a ${((lb - la) / ls).toFixed(0)} s clip on ${inst}: every note whose gate is open is heard`,
            inst === "Marimba" && due > 20 && heard === due, { notes: due, heard, missed });
+        // Save clip's picture has the dot, the wheel and the key (Matt, 2026-12-11: "it's saving out without the lookup table
+        // & the dot"): a clip of a wave with a dot, at real time (6 frames): every fully opaque pixel of the page's own
+        // drawing for a frame's time is the same pixel in the clip's frame, and the dot's centre is the dot's color
+        {
+          const spSel = document.querySelector('[data-key="speed"]'), keepSp = spSel ? spSel.value : null, wv = by.reduce((m, x) => (x.t1 - x.t0 > m.t1 - m.t0 ? x : m), by[0]);
+          const res = { frames: 0, opaque: 0, wrong: 0, dots: 0, dotWrong: 0, keyInk: 0 };
+          let err = null;
+          if (!spSel) err = "no speed menu";
+          else if (wv.t1 - wv.t0 < 0.25) err = "no wave lasts 0.25 s";
+          else {
+            const a2 = wv.t0 + 0.02;
+            spSel.value = "1"; spSel.dispatchEvent(new Event("change"));
+            Sonify.setLoop(a2, a2 + 0.2);
+            try {
+              await Clip.make(async (k, t, canvas) => {
+                const gc = canvas.getContext("2d"), dpr = layout.dpr, B = panelBox(), ox = Math.round(B.x * dpr), oy = Math.round(B.y * dpr);
+                const all = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data, same = cv.width === Math.round(B.w * dpr);
+                if (!same) { err = "the page's canvas is not at the clip's scale"; return; }
+                const clipPx = gc.getImageData(ox, oy, cv.width, cv.height).data, R0 = VideoPanel.pictureRect(), K = keyBox(R0);
+                res.frames++;
+                for (let j = 0; j < cv.height; j += 2) for (let i = 0; i < cv.width; i += 2) {
+                  const o = (j * cv.width + i) * 4;
+                  if (all[o + 3] !== 255) continue;
+                  res.opaque++;
+                  if (Math.abs(all[o] - clipPx[o]) > 2 || Math.abs(all[o + 1] - clipPx[o + 1]) > 2 || Math.abs(all[o + 2] - clipPx[o + 2]) > 2) res.wrong++;
+                  if (Math.hypot((i / dpr + B.x) - K.x, (j / dpr + B.y) - K.y) < K.r) res.keyInk++;      // (an opaque pixel inside the key: its words and arrows)
+                }
+                for (const d of dotsAt(R0, t, hueLut())) {
+                  const i = Math.round((d.X - B.x) * dpr), j = Math.round((d.Y - B.y) * dpr);
+                  if (i < 0 || j < 0 || i >= cv.width || j >= cv.height) continue;
+                  res.dots++;
+                  const o = (j * cv.width + i) * 4;
+                  if (Math.abs(clipPx[o] - d.color[0]) > 2 || Math.abs(clipPx[o + 1] - d.color[1]) > 2 || Math.abs(clipPx[o + 2] - d.color[2]) > 2) res.dotWrong++;
+                }
+              });
+            } catch (e) { err = String(e && e.message || e); }
+            Sonify.clearLoop();
+            spSel.value = keepSp; spSel.dispatchEvent(new Event("change"));
+          }
+          ok("Save clip's picture: the dot, the wheel and the key are over each frame, every fully opaque pixel of the page's drawing for that time the same in the clip, each dot's centre in its color",
+             !err && res.frames >= 5 && res.opaque > 200 && res.wrong === 0 && res.keyInk > 10 && res.dots >= res.frames && res.dotWrong === 0, { ...res, err });
+        }
         ok("Save clip's sound: the waves are in it, a wave first heard at its start's time on the clip's clock (within 30 ms), silent before it and where no wave is",
            peak > 1e-3 && on / R >= want - 0.002 && on / R <= want + 0.03 && quiet < 1e-6,
            { wave: w.i, start: +w.t0.toFixed(3), peak: +peak.toFixed(4), heardAt_s: +(on / R).toFixed(4), wanted_s: +want.toFixed(4), gapAt: +gap.toFixed(3), gapPeak: quiet });
