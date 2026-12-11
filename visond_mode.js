@@ -182,8 +182,8 @@ const VisondMode = {
   toward +y, down the image), held until the next bar is crossed, on the instrument chosen (<b>Instrument</b>, below; the
   marimba at first). Between frames the centre, radius
   and rim angle go in a straight line. Each ear hears the emitter softer with distance (0.3 / (1 + d / 2 mm)) and later
-  with distance (distance / ear separation × 0.66 ms), and higher when it comes toward that ear (Doppler:
-  <b>Doppler</b> semitones for 32 mm/s). Waves that overlap in time each sound.${lo !== null ? ` A wave is silent while
+  with distance (distance / ear separation × 0.66 ms), and, if <b>Doppler</b> is above 0 (it starts at 0), higher when it comes toward that ear
+  (<b>Doppler</b> semitones for 32 mm/s). Waves that overlap in time each sound.${lo !== null ? ` A wave is silent while
   the amplitude at its emitter, averaged over 3 frames (its own and the one before and after), is under
   ${lo.toFixed(3)} % (the lanes' white: the 1st percentile of every block and frame).` : ""}<br>
   <b>The dot</b> on each sounding wave's emitter is the negative of the lanes' color for the phase and amplitude there

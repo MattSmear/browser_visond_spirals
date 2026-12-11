@@ -19,8 +19,8 @@
 //    Instrument menu (Matt, 2026-12-11: "SoundFont instruments"), any instrument of the page's instrument file (see
 //    "SoundFont instruments" below). The marimba is the default (Matt: "make the default instrument the marimba").
 //  - Per ear: level 0.3 / (1 + d / 2 mm), d the emitter-to-ear distance; Doppler factor 1 / (1 - q), q = (the
-//    emitter's speed toward the ear) / c, clipped to +-0.5, c = 32 mm/s / (1 - 2^(-s/12)) for s semitones (default 3;
-//    Matt: "maybe give it like a three semitone range"): an emitter coming at 32 mm/s is s semitones higher. Speeds are
+//    emitter's speed toward the ear) / c, clipped to +-0.5, c = 32 mm/s / (1 - 2^(-s/12)) for s semitones (default 0, no Doppler:
+//    Matt, 2026-12-11, "make it default to 0 doppler"; 3 before, "maybe give it like a three semitone range"): an emitter coming at 32 mm/s is s semitones higher. Speeds are
 //    of the recording (mm per second of recording), so the bend does not change with Speed.
 //  - Time difference between the ears (Matt: "Scale it to what the ears use"): the toy's delay is d / (ear separation)
 //    x 0.66 ms for each ear. Here (NOT RULED, mine) the nearer ear's delay is taken off both, so the nearer ear has none
@@ -98,7 +98,7 @@ const SpiralSound = (() => {
   const MAX_SLOPE = 0.5;        // a delay changes by at most this many seconds per second of listening
   // prog: the instrument's program in the page's instrument file, -1 the organ; 12, the marimba, at first (Matt,
   // 2026-12-11: "make the default instrument the marimba")
-  const DEF = { dop: 3, itd: true, glide: false, skip: true, draw: true, prog: 12 };
+  const DEF = { dop: 0, itd: true, glide: false, skip: true, draw: true, prog: 12 };
   const mod = (k, n) => ((k % n) + n) % n;
   const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 

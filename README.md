@@ -26,8 +26,9 @@ rotating wave in it is played as music, slowed twenty times, so that the ear may
 
 Eight bars stand around the centre of each wave, 45 degrees apart. When the source crosses one, a note sounds: C major,
 C4 to C5. A wave turning one way climbs the scale; turning the other way, it descends. Two ears sit on the cortex, 2 mm
-apart. Each hears the source softer and a little later with distance, and higher in pitch as it approaches (Doppler: 3
-semitones at 32 mm/s). So each wave also travels between your ears.
+apart. Each hears the source softer and a little later with distance. So each wave also travels between your ears.
+**Doppler**, in Sound settings, starts at 0; raised, the source sounds higher as it approaches an ear (3 semitones at
+32 mm/s, at 3).
 
 The instrument is a marimba. **Sound settings** offers the organ the sound was first made with, and every other
 instrument of the General MIDI set. Where a wave is barely there (its amplitude at the source under the 1st percentile,
