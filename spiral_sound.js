@@ -12,13 +12,14 @@
 //    The wave table gives, for each detected frame of a wave, its centre, radius and rim angle (the angle of zero
 //    phase, unwrapped over the wave; ViSoND/spirals/spiral_export.py rim_fit).
 //  - 8 bars, 45 degrees apart, fixed around the wave's centre; bar k at angle k * 45 degrees (0 along +x of the
-//    camera image, 90 along +y, which points down) plays C4, D4, E4, F4, G4, A4, B4, C5 for k = 0..7 at first. The
+//    camera image, 90 along +y, which points down) plays the k-th note of the scale chosen, for k = 0..7. The
 //    Scale menu under Waves (Matt, 2026-12-11: "gimme the scales option in the menu") offers the units' scales (the
 //    page's scale ladders): bar k then plays the k-th note of that scale in C, counted from the first of its notes at
 //    or above C4, as the sniffs step through the units' scale (Matt, 2026-12-10). NOT RULED (mine): the key stays C;
-//    C4 stays the lowest; the default is Ionian (Major), the toy's notes; the row sits under Instrument; equal
+//    C4 stays the lowest; the row sits under Instrument; equal
 //    temperament at A4 = 440 Hz (the toy's 261.63 to 523.25 Hz are these, rounded). Changing the scale takes effect at
-//    the next note. A note starts
+//    the next note. The default is Pentatonic Minor, C4 D#4 F4 G4 A#4 C5 D#5 F5 (Matt, 2026-12-11: "default scale is
+//    pentatonic minor"); Ionian (Major) gives the toy's C4 to C5. A note starts
 //    when the emitter crosses a bar and holds until it crosses the next (Matt: "make each note last until the next
 //    angle is hit"); the wave's end releases it.
 //  - Organ tone: one PeriodicWave, harmonics 1, 0.6, 0.4, 0.25, 0.15, 0.1, 0.05; attack time constant 12 ms. Or, by the
@@ -92,7 +93,8 @@
 
 const SpiralSound = (() => {
   const NB = 8, STEP = 2 * Math.PI / NB;
-  // the bars' notes (MIDI), their pitches (Hz) and names, for the scale chosen (see the header); C4 to C5 at first
+  // the bars' notes (MIDI), their pitches (Hz) and names, for the scale chosen (see the header); until setup reads the
+  // page's scales, C4 to C5
   const LOWEST = 60, NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
   const noteName = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -115,7 +117,7 @@ const SpiralSound = (() => {
   const MAX_SLOPE = 0.5;        // a delay changes by at most this many seconds per second of listening
   // prog: the instrument's program in the page's instrument file, -1 the organ; 12, the marimba, at first (Matt,
   // 2026-12-11: "make the default instrument the marimba")
-  const DEF = { dop: 0, itd: true, glide: false, skip: true, draw: true, prog: 12, scale: "Ionian (Major)" };
+  const DEF = { dop: 0, itd: true, glide: false, skip: true, draw: true, prog: 12, scale: "Pentatonic Minor" };
   const mod = (k, n) => ((k % n) + n) % n;
   const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -932,11 +934,13 @@ const SpiralSound = (() => {
          Math.abs(fT.fac - 2) < 1e-12 && Math.abs(fA.fac - 1 / 1.5) < 1e-12, { toward: fT.fac, away: fA.fac });
     }
     {
-      const want = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25], d = scaleNotes(DEF.scale), fd = d.map(hz);
-      ok("the bars by default (Ionian (Major) in C): C major from C4 to C5, the handoff's 261.63 to 523.25 Hz (equal temperament, within 0.01 Hz), bar k at k x 45 degrees",
-         DEF.scale === "Ionian (Major)" && d.join(" ") === "60 62 64 65 67 69 71 72" && fd.every((f, i) => Math.abs(f - want[i]) < 0.01) &&
+      const want = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25], d = scaleNotes("Ionian (Major)"), fd = d.map(hz);
+      const pm = scaleNotes(DEF.scale);
+      ok("the bars: by default Pentatonic Minor in C from C4 (C4 D#4 F4 G4 A#4 C5 D#5 F5); Ionian (Major) gives the handoff's C4 to C5, 261.63 to 523.25 Hz (equal temperament, within 0.01 Hz); bar k at k x 45 degrees",
+         DEF.scale === "Pentatonic Minor" && pm.join(" ") === "60 63 65 67 70 72 75 77" && pm.map(noteName).join(" ") === "C4 D#4 F4 G4 A#4 C5 D#5 F5" &&
+         d.join(" ") === "60 62 64 65 67 69 71 72" && fd.every((f, i) => Math.abs(f - want[i]) < 0.01) &&
          d.map(noteName).join(" ") === "C4 D4 E4 F4 G4 A4 B4 C5" && Math.abs(STEP - Math.PI / 4) < 1e-15,
-         { notes: d.map(noteName), hz: fd.map((f) => +f.toFixed(3)) });
+         { byDefault: pm.map(noteName), major: d.map(noteName), majorHz: fd.map((f) => +f.toFixed(3)) });
     }
     {
       // every scale of the menu: eight consecutive notes of its ladder in C, the first the lowest at or above C4

@@ -178,9 +178,9 @@ const VisondMode = {
   <b>Sound:</b> two ears sit on the cortex, fixed and not drawn: level with each other${sep ? `, ${sep.toFixed(1)} mm apart` : ""},
   either side of the middle of the waves' centres. Each wave has an emitter on its rim where the phase is zero (the
   radius is the detected one, frame by frame), drawn as a dot on the movie. Eight bars, 45° apart, are fixed around the
-  wave's centre; crossing a bar starts that bar's note (at first C4 at 0°, along +x, then D4, E4, F4, G4, A4, B4, C5 going
-  toward +y, down the image; <b>Scale</b>, under Waves, gives the bars eight steps of another scale in C, from its first
-  note at or above C4), held until the next bar is crossed, on the instrument chosen (<b>Instrument</b>, below; the
+  wave's centre; crossing a bar starts that bar's note (bar 0 at 0°, along +x, the others going toward +y, down the image: eight steps
+  of the scale chosen under Waves, <b>Scale</b>, in C, from its first note at or above C4; at first Pentatonic Minor, C4,
+  D#4, F4, G4, A#4, C5, D#5, F5), held until the next bar is crossed, on the instrument chosen (<b>Instrument</b>, below; the
   marimba at first). Between frames the centre, radius
   and rim angle go in a straight line. Each ear hears the emitter softer with distance (0.3 / (1 + d / 2 mm)) and later
   with distance (distance / ear separation × 0.66 ms), and, if <b>Doppler</b> is above 0 (it starts at 0), higher when it comes toward that ear

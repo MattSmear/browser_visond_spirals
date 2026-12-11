@@ -24,8 +24,8 @@ rotating wave in it is played as music, slowed twenty times, so that the ear may
 
 ## What you hear
 
-Eight bars stand around the centre of each wave, 45 degrees apart. When the source crosses one, a note sounds: C major,
-C4 to C5, unless **Scale** in Sound settings names another; then eight steps of that scale, from C4. A wave turning
+Eight bars stand around the centre of each wave, 45 degrees apart. When the source crosses one, a note sounds: eight
+notes of C pentatonic minor, C4 to F5, or of another scale named under **Scale** in Sound settings. A wave turning
 one way climbs the scale; turning the other way, it descends. Two ears sit on the cortex, 2 mm
 apart. Each hears the source softer and a little later with distance. So each wave also travels between your ears.
 **Doppler**, in Sound settings, starts at 0; raised, the source sounds higher as it approaches an ear (3 semitones at
