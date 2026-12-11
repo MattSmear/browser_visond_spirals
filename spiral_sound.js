@@ -483,7 +483,10 @@ const SpiralSound = (() => {
   // the self-test runs it on an offline context.
   // a SoundFont voice's nodes taken out of the graph once its sound is over (the organ's: its oscillator's onended)
   const unhook = (v) => { for (const n of [...v.nodes, ...v.ears.flatMap((e) => e.notes.flatMap((nt) => [nt.g, ...nt.srcs.flatMap((q) => [q.src, q.zg])]))]) n.disconnect(); };
-  function makeSource(waves, settings) {
+  // offline: a source played into an off-line render (Save clip's sound), all of it handed over before the render
+  // starts; it unhooks nothing (a voice unhooked before the render would be silent in it, and the context goes when the
+  // render is done)
+  function makeSource(waves, settings, { offline = false } = {}) {
     let voices = new Map(), doneU = null, stale = [];     // stale: SoundFont voices cut, to unhook when their sound is over
     function piece(c, now, ta, tb, n, len, cuts) {
       const A = c.A, at = (t) => c.audioTime(A, t + n * len), step = GRID_S * A.speed, s = settings();
@@ -529,8 +532,8 @@ const SpiralSound = (() => {
         if (doneU < uNow - LATE_S * c.A.speed) { cutAll(now); doneU = uNow; }     // a stall: go on from the present
         const uH = c.dataTime(c.A, now + c.look);
         if (uH > doneU) { span(c, now, doneU, uH); doneU = uH; }
-        for (const [key, v] of voices) if (v.done && v.stopAt < now - 1) { if (v.inst) unhook(v); voices.delete(key); }
-        stale = stale.filter((v) => (v.stopAt < now - 1 ? (unhook(v), false) : true));
+        for (const [key, v] of voices) if (v.done && v.stopAt < now - 1) { if (v.inst && !offline) unhook(v); voices.delete(key); }
+        if (!offline) stale = stale.filter((v) => (v.stopAt < now - 1 ? (unhook(v), false) : true));
       },
       skipTo: (t, speed, lead, ahead = 0) => (settings().skip ? skipTarget(waves, t, speed, lead, ahead) : null),
       status() { let k = 0; for (const v of voices.values()) if (!v.done) k++; return k ? ` · ${k} wave${k > 1 ? "s" : ""} sounding` : ""; },
@@ -805,7 +808,7 @@ const SpiralSound = (() => {
     stage.appendChild(cv);
     g = cv.getContext("2d");
     src = makeSource(W.waves, () => ({ ...set }));
-    src.copy = () => makeSource(W.waves, () => ({ ...set }));     // Save clip's sound plays a copy of its own off line
+    src.copy = () => makeSource(W.waves, () => ({ ...set }), { offline: true });     // Save clip's sound: a copy of its own, off line
     Sonify.addSource(src);
     settingsUI();
     if (set.prog >= 0) useProgram(set.prog, (t) => { if (ui && ui.instText) ui.instText.textContent = t; });   // (from the address)
@@ -1635,6 +1638,24 @@ const SpiralSound = (() => {
         const both = m.channels[0].map((v, i) => Math.abs(v) + Math.abs(m.channels[1][i]));
         const peak = both.reduce((q, v) => Math.max(q, v), 0), on = both.findIndex((v) => v > 0.01 * peak), want = (w.t0 - a) / sp;
         const g = await Sonify.renderSound(gap, gap + 0.3, sp, 0.3 / sp), quiet = Math.max(...g.channels.map((x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), 0)));
+        // a long clip on a SoundFont instrument (the marimba), as Matt saved it (2,546.06 to 2,550.466 s at 1/5): every note
+        // whose gate is open is heard, the first 60 ms after it louder than 1e-3 RMS. (Voices unhooked while the clip's
+        // sound was handed over, before the render, were silent: only the last notes were heard.)
+        const keepP = set.prog, keepI = set.inst;
+        await useProgram(12);
+        const la = 2546.06, lb = 2550.466, ls = 0.2, L = await Sonify.renderSound(la, lb, ls, (lb - la) / ls);
+        const inst = set.inst && set.inst.name;
+        set.prog = keepP; set.inst = keepI;
+        const lr = (x, i0, i1) => { let q = 0; for (let i = i0; i < i1; i++) q += x[i] * x[i]; return Math.sqrt(q / Math.max(1, i1 - i0)); };
+        let due = 0, heard = 0; const missed = [];
+        for (const v of W.waves) for (const nt of v.notes) {
+          if (nt.t < la + 0.02 || nt.t > lb - 0.02 || !gateOf(v, nt.t) || !gateOf(v, nt.t + 0.06 * ls)) continue;
+          due++;
+          const i0 = Math.round((nt.t - la) / ls * L.rate), lvl = Math.max(lr(L.channels[0], i0, i0 + Math.round(0.06 * L.rate)), lr(L.channels[1], i0, i0 + Math.round(0.06 * L.rate)));
+          if (lvl > 1e-3) heard++; else if (missed.length < 6) missed.push([v.i, +nt.t.toFixed(3), +lvl.toExponential(1)]);
+        }
+        ok(`Save clip's sound, a ${((lb - la) / ls).toFixed(0)} s clip on ${inst}: every note whose gate is open is heard`,
+           inst === "Marimba" && due > 20 && heard === due, { notes: due, heard, missed });
         ok("Save clip's sound: the waves are in it, a wave first heard at its start's time on the clip's clock (within 30 ms), silent before it and where no wave is",
            peak > 1e-3 && on / R >= want - 0.002 && on / R <= want + 0.03 && quiet < 1e-6,
            { wave: w.i, start: +w.t0.toFixed(3), peak: +peak.toFixed(4), heardAt_s: +(on / R).toFixed(4), wanted_s: +want.toFixed(4), gapAt: +gap.toFixed(3), gapPeak: quiet });
