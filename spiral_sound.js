@@ -12,7 +12,13 @@
 //    The wave table gives, for each detected frame of a wave, its centre, radius and rim angle (the angle of zero
 //    phase, unwrapped over the wave; ViSoND/spirals/spiral_export.py rim_fit).
 //  - 8 bars, 45 degrees apart, fixed around the wave's centre; bar k at angle k * 45 degrees (0 along +x of the
-//    camera image, 90 along +y, which points down) plays C4, D4, E4, F4, G4, A4, B4, C5 for k = 0..7. A note starts
+//    camera image, 90 along +y, which points down) plays C4, D4, E4, F4, G4, A4, B4, C5 for k = 0..7 at first. The
+//    Scale menu under Waves (Matt, 2026-12-11: "gimme the scales option in the menu") offers the units' scales (the
+//    page's scale ladders): bar k then plays the k-th note of that scale in C, counted from the first of its notes at
+//    or above C4, as the sniffs step through the units' scale (Matt, 2026-12-10). NOT RULED (mine): the key stays C;
+//    C4 stays the lowest; the default is Ionian (Major), the toy's notes; the row sits under Instrument; equal
+//    temperament at A4 = 440 Hz (the toy's 261.63 to 523.25 Hz are these, rounded). Changing the scale takes effect at
+//    the next note. A note starts
 //    when the emitter crosses a bar and holds until it crosses the next (Matt: "make each note last until the next
 //    angle is hit"); the wave's end releases it.
 //  - Organ tone: one PeriodicWave, harmonics 1, 0.6, 0.4, 0.25, 0.15, 0.1, 0.05; attack time constant 12 ms. Or, by the
@@ -85,9 +91,20 @@
 "use strict";
 
 const SpiralSound = (() => {
-  const FR = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25];     // C major, C4 to C5 (the toy's)
-  const NAMES = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"];
   const NB = 8, STEP = 2 * Math.PI / NB;
+  // the bars' notes (MIDI), their pitches (Hz) and names, for the scale chosen (see the header); C4 to C5 at first
+  const LOWEST = 60, NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const noteName = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function scaleNotes(scale) {
+    const lad = VISOND.ladders && VISOND.ladders[scale] && VISOND.ladders[scale].C;
+    if (!lad) return [60, 62, 64, 65, 67, 69, 71, 72];
+    let start = lad.findIndex((m) => m >= LOWEST);
+    if (start < 0 || start + NB > lad.length) start = Math.max(0, lad.length - NB);     // (the sniffs' rule: move down)
+    return Array.from({ length: NB }, (_, k) => lad[Math.min(lad.length - 1, start + k)]);
+  }
+  let MIDI_OF = [60, 62, 64, 65, 67, 69, 71, 72], FR = MIDI_OF.map(hz), NAMES = MIDI_OF.map(noteName);   // (setup sets them)
+  function setNotes(scale) { MIDI_OF = scaleNotes(scale); FR = MIDI_OF.map(hz); NAMES = MIDI_OF.map(noteName); }
   const HARM = [0, 1, 0.6, 0.4, 0.25, 0.15, 0.1, 0.05];                       // the toy's organ
   const ATTACK_S = 0.012, RELEASE_S = 0.012, GLIDE_S = 0.02;
   const LEVEL = 0.3, LEVEL_MM = 2, ITD_S = 0.00066, VREF = 32, QMAX = 0.5;
@@ -98,7 +115,7 @@ const SpiralSound = (() => {
   const MAX_SLOPE = 0.5;        // a delay changes by at most this many seconds per second of listening
   // prog: the instrument's program in the page's instrument file, -1 the organ; 12, the marimba, at first (Matt,
   // 2026-12-11: "make the default instrument the marimba")
-  const DEF = { dop: 0, itd: true, glide: false, skip: true, draw: true, prog: 12 };
+  const DEF = { dop: 0, itd: true, glide: false, skip: true, draw: true, prog: 12, scale: "Ionian (Major)" };
   const mod = (k, n) => ((k % n) + n) % n;
   const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -258,7 +275,6 @@ const SpiralSound = (() => {
   // release) loops through the release too; no filter, no LFOs, no modulation envelope, no pan, no reverb or chorus
   // (the library's synthesizer has them); a new note at each crossing of a bar, the note before released there (the
   // organ glides on with no new attack); the voice's own 12 ms attack is not used (the instrument has its own).
-  const MIDI_OF = [60, 62, 64, 65, 67, 69, 71, 72];      // the bars' notes (FR), C4 to C5
   const VELOCITY = 100;
   let bank = null, bankLoading = null, GT = null;        // the instrument file, read once; GeneratorTypes
   const instruments = new Map();                         // program -> instrumentOf(program)
@@ -275,7 +291,8 @@ const SpiralSound = (() => {
   const tcToS = (tc) => Math.pow(2, tc / 1200);
   // Program p of bank 0 as the eight bars' notes: { program, name, notes: [{ zones: [...], env }] } (see above).
   async function instrumentOf(p) {
-    if (instruments.has(p)) return instruments.get(p);
+    const key = `${p}|${MIDI_OF.join(",")}`;            // (an instrument is read at the bars' notes of the scale)
+    if (instruments.has(key)) return instruments.get(key);
     const b = await loadBank();
     const preset = b.presets.find((q) => q.program === p && q.bankMSB === 0 && q.bankLSB === 0 && !q.isGMGSDrum);
     if (!preset) throw new Error(`no instrument ${p} in bank 0 of the instrument file`);
@@ -302,8 +319,8 @@ const SpiralSound = (() => {
                     sustain: Math.pow(10, -Math.max(0, g[GT.sustainVolEnv]) / 200), release: tcToS(g[GT.releaseVolEnv]) };
       return { zones, env };
     });
-    const inst = { program: p, name: preset.name, notes };
-    instruments.set(p, inst);
+    const inst = { program: p, name: preset.name, notes, midi: MIDI_OF.slice() };
+    instruments.set(key, inst);
     return inst;
   }
   // a sample as an AudioBuffer of a context (made once per context)
@@ -661,7 +678,7 @@ const SpiralSound = (() => {
   // ------------------------------------------------------------ settings, the address
   function toHash(p) {
     p.set("wdop", set.dop); p.set("witd", +set.itd); p.set("wglide", +set.glide); p.set("wskip", +set.skip); p.set("wdraw", +set.draw);
-    p.set("wprog", set.prog);
+    p.set("wprog", set.prog); p.set("wscale", set.scale);
   }
   function fromHash(p) {
     const d = parseFloat(p.get("wdop"));
@@ -669,6 +686,13 @@ const SpiralSound = (() => {
     for (const k of ["itd", "glide", "skip", "draw"]) if (p.has("w" + k)) set[k] = p.get("w" + k) === "1";
     const pg = parseInt(p.get("wprog"), 10);
     if (Number.isInteger(pg) && pg >= -1 && pg <= 127) set.prog = pg;
+    const sc = p.get("wscale");
+    if (sc && VISOND.ladders && Object.hasOwn(VISOND.ladders, sc)) set.scale = sc;
+  }
+  // the scale for the bars' notes; the instrument, if one is used, is read again at the new notes
+  async function useScale(name, say = () => {}) {
+    set.scale = name; setNotes(name);
+    if (set.prog >= 0) await useProgram(set.prog, say);
   }
   // the instrument for set.prog: the organ (no instrument) at -1, else read from the instrument file (once), then used by
   // every wave that starts after it is ready
@@ -683,7 +707,8 @@ const SpiralSound = (() => {
     ui.dopText.textContent = set.dop ? `${set.dop}` : "off";
     ui.now.textContent = `Ears fixed, ${sepMm(set).toFixed(2)} mm apart, either side of the middle of the waves' centres. ` +
       `${W.waves.length} waves sound` + (W.silent.length ? `; ${W.silent.length} cannot (too few frames with a rim angle)` : "") +
-      (Number.isFinite(W.lo) ? `; each is silent while its emitter's amplitude is under ${W.lo.toFixed(3)} %` : "") + ".";
+      (Number.isFinite(W.lo) ? `; each is silent while its emitter's amplitude is under ${W.lo.toFixed(3)} %` : "") + "." +
+      ` The bars play ${NAMES.join(" ")}.`;
   }
   function settingsUI() {
     const panel = document.getElementById("vsound");
@@ -723,6 +748,20 @@ const SpiralSound = (() => {
     });
     ui.inst = instSel;
     row("Instrument", instSel, ui.instText);
+    if (VISOND.ladders) {           // the scale (see the header)
+      const scSel = document.createElement("select");
+      scSel.title = "The eight bars' notes: eight steps of this scale in C, from the first of its notes at or above C4";
+      for (const name of Object.keys(VISOND.ladders)) { const o = document.createElement("option"); o.value = name; o.textContent = name; scSel.appendChild(o); }
+      scSel.value = set.scale;
+      scSel.style.cssText = "flex:1 1 auto;min-width:0";
+      scSel.addEventListener("change", async () => {
+        scSel.blur(); scSel.disabled = true;
+        await useScale(scSel.value, (t) => { ui.instText.textContent = t; });
+        scSel.disabled = false; showNow(); scheduleHash();
+      });
+      ui.scale = scSel;
+      row("Scale", scSel);
+    }
     row("Time difference between the ears", box("itd", "The farther ear hears the emitter later by (its extra distance) / (ear separation) × 0.66 ms"));
     row("Pitch glides while a note holds", box("glide", "Off: a note keeps the Doppler bend of the moment it started"));
     row("Skip stretches with no wave", box("skip", "After 0.6 s of silence, go on from the next wave (not while a loop is set)"));
@@ -740,6 +779,14 @@ const SpiralSound = (() => {
     row("Drawing over the movie", box("draw", "A dot at each sounding wave's emitter, in the negative of the lanes' color there, and the wheel of the lanes' colors"));
     ui.now = document.createElement("div"); ui.now.style.cssText = "margin-top:4px;font-size:12px"; panel.appendChild(ui.now);
     showNow();
+    // Marks at the bottom (Matt, 2026-12-11: "put marks on the bottom"): the player's Drums heading, which holds the
+    // Marks drum, and its rows go after the waves' settings
+    const drums = [...panel.children].find((el) => el.tagName === "B" && el.textContent === "Drums");
+    if (drums) {
+      const part = [drums];
+      for (let el = drums.nextElementSibling; el && el.tagName !== "B"; el = el.nextElementSibling) part.push(el);
+      panel.append(...part);
+    }
   }
 
   async function setup() {
@@ -749,6 +796,7 @@ const SpiralSound = (() => {
     W = prepare(raw);
     set.ears = VISOND.spiral_sound.ears_px.map((e) => e.slice());
     fromHash(new URLSearchParams(location.hash.slice(1)));
+    setNotes(set.scale);
     const stage = document.getElementById("stage");
     cv = document.createElement("canvas"); cv.id = "wavecv";
     Object.assign(cv.style, { position: "absolute", pointerEvents: "none", display: "none" });
@@ -884,10 +932,36 @@ const SpiralSound = (() => {
          Math.abs(fT.fac - 2) < 1e-12 && Math.abs(fA.fac - 1 / 1.5) < 1e-12, { toward: fT.fac, away: fA.fac });
     }
     {
-      const want = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25];
-      ok("the bars: C major from C4 to C5 (the handoff's 261.63 to 523.25 Hz), bar k at k x 45 degrees",
-         FR.length === 8 && want.every((f, i) => FR[i] === f) && NAMES.join(" ") === "C4 D4 E4 F4 G4 A4 B4 C5" && Math.abs(STEP - Math.PI / 4) < 1e-15,
-         { FR, NAMES });
+      const want = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25], d = scaleNotes(DEF.scale), fd = d.map(hz);
+      ok("the bars by default (Ionian (Major) in C): C major from C4 to C5, the handoff's 261.63 to 523.25 Hz (equal temperament, within 0.01 Hz), bar k at k x 45 degrees",
+         DEF.scale === "Ionian (Major)" && d.join(" ") === "60 62 64 65 67 69 71 72" && fd.every((f, i) => Math.abs(f - want[i]) < 0.01) &&
+         d.map(noteName).join(" ") === "C4 D4 E4 F4 G4 A4 B4 C5" && Math.abs(STEP - Math.PI / 4) < 1e-15,
+         { notes: d.map(noteName), hz: fd.map((f) => +f.toFixed(3)) });
+    }
+    {
+      // every scale of the menu: eight consecutive notes of its ladder in C, the first the lowest at or above C4
+      const names = Object.keys(VISOND.ladders || {}), bad = [];
+      for (const name of names) {
+        const lad = VISOND.ladders[name].C, n = scaleNotes(name), i = lad.indexOf(n[0]);
+        if (!(n.length === 8 && i >= 0 && n.every((m, k) => lad[i + k] === m) && n[0] >= LOWEST && (i === 0 || lad[i - 1] < LOWEST))) bad.push(name);
+      }
+      const q = new URLSearchParams(), keep = set.scale;
+      set.scale = "Pentatonic Major"; toHash(q); set.scale = DEF.scale; fromHash(q); const back = set.scale; set.scale = keep;
+      const opts = ui && ui.scale ? [...ui.scale.options].map((o) => o.value) : [];
+      ok(`Scale: each of the page's ${names.length} scales gives eight consecutive notes of it in C from the first at or above C4; the menu lists them all; the address keeps the choice`,
+         names.length > 1 && !bad.length && opts.join("|") === names.join("|") && back === "Pentatonic Major" &&
+         scaleNotes("Pentatonic Major").map(noteName).join(" ") === "C4 D4 E4 G4 A4 C5 D5 E5",
+         { scales: names.length, bad, inMenu: opts.length, fromAddress: back, pentatonicMajor: scaleNotes("Pentatonic Major").map(noteName) });
+    }
+    {
+      // Sound settings: Scale just under Instrument; the Drums heading (the Marks drum) and its rows last, after Waves
+      const kids = [...document.getElementById("vsound").children], heads = kids.filter((el) => el.tagName === "B").map((b) => b.textContent);
+      const rows = kids.filter((el) => el.classList && el.classList.contains("vrow"));
+      const at = (label) => rows.findIndex((r) => r.firstElementChild && r.firstElementChild.textContent === label);
+      ok("Sound settings: Scale just under Instrument; Marks (under Drums) at the bottom, after Waves",
+         at("Scale") === at("Instrument") + 1 && heads[heads.length - 1] === "Drums" && heads[heads.length - 2] === "Waves" &&
+         rows[rows.length - 1].firstElementChild.textContent === "Marks",
+         { headings: heads, lastRow: rows.length ? rows[rows.length - 1].firstElementChild.textContent : null });
     }
     {
       const ws = [{ t0: 1, t1: 2 }, { t0: 5, t1: 6 }], sp = 1 / 20;
@@ -1511,6 +1585,23 @@ const SpiralSound = (() => {
         ok(`the Instrument menu: the organ and the page's ${VISOND.soundfont.presets.length} instruments, the marimba by default (${marimba}); the address keeps the choice`,
            ui && ui.inst && ui.inst.options.length === VISOND.soundfont.presets.length + 1 && ui.inst.options[0].value === "-1" && DEF.prog === 12 && marimba === "Marimba" && back === 19 && menuW >= 120,
            { options: ui && ui.inst ? ui.inst.options.length : null, fromAddress: back, menuWidth_px: menuW });
+        // another scale: the instrument is read again at its notes; its top bar against the library playing that note
+        const keepScale = set.scale, keepP = set.prog, keepInst = set.inst;
+        set.prog = 19; await useScale("Pentatonic Major");
+        const pi = set.inst, midi = MIDI_OF.slice(), f7 = FR[7], n7 = Math.round(0.6 * rate);
+        const eng7 = new core.SpessaSynthProcessor(rate, { eventsEnabled: false });
+        eng7.soundBankManager.addSoundBank(bank, "main");
+        if (eng7.ready) await eng7.ready;
+        eng7.programChange(0, 19); eng7.noteOn(0, midi[7], VELOCITY);
+        const L7b = new Float32Array(n7), R7b = new Float32Array(n7);
+        for (let i = 0; i < n7; i += 128) eng7.process(L7b, R7b, i, Math.min(128, n7 - i));
+        const lib7 = pitchNear(L7b, 0.25, 0.55, f7), oc7 = new OfflineAudioContext(1, n7, rate);
+        startNote(oc7, oc7.destination, pi.notes[7], 1, 0);
+        const our7 = pitchNear((await oc7.startRendering()).getChannelData(0), 0.25, 0.55, f7);
+        set.prog = keepP; set.inst = keepInst; set.scale = keepScale; setNotes(keepScale);
+        ok("Scale Pentatonic Major: the instrument is read again at C4 D4 E4 G4 A4 C5 D5 E5, and its top bar (E5) sounds at the pitch the library plays E5 at (within 0.1 %)",
+           pi && pi.midi.join(" ") === "60 62 64 67 69 72 74 76" && Math.abs(our7 / lib7 - 1) < 0.001 && Math.abs(f7 - hz(76)) < 1e-9,
+           { notes: pi ? pi.midi : null, ours: +our7.toFixed(2), library: +lib7.toFixed(2), equalTempered: +f7.toFixed(2) });
       }
       // a new clock 3 ms before a voice was to start (a speed change, a loop, a pan, a skip): it never sounds
       {

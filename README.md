@@ -25,7 +25,8 @@ rotating wave in it is played as music, slowed twenty times, so that the ear may
 ## What you hear
 
 Eight bars stand around the centre of each wave, 45 degrees apart. When the source crosses one, a note sounds: C major,
-C4 to C5. A wave turning one way climbs the scale; turning the other way, it descends. Two ears sit on the cortex, 2 mm
+C4 to C5, unless **Scale** in Sound settings names another; then eight steps of that scale, from C4. A wave turning
+one way climbs the scale; turning the other way, it descends. Two ears sit on the cortex, 2 mm
 apart. Each hears the source softer and a little later with distance. So each wave also travels between your ears.
 **Doppler**, in Sound settings, starts at 0; raised, the source sounds higher as it approaches an ear (3 semitones at
 32 mm/s, at 3).
@@ -39,7 +40,7 @@ averaged over three frames), it is silent.
 - **Play**, or the space bar. **Speed** begins at 1/20 of real time; 1/40 to twice real time are offered.
 - **Sound settings** opens with the page and covers the wheel. Close it with the same button.
 - Mouse wheel: zoom in time. Drag: move. Point at a lane to read its phase and amplitude.
-- **Sound settings**, under Waves: the instrument, Doppler, the time difference between the ears, glide, skipping the
+- **Sound settings**, under Waves: the instrument, the scale, Doppler, the time difference between the ears, glide, skipping the
   silence between waves, looping one wave.
 - **Help** tells the rest.
 

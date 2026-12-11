@@ -178,8 +178,9 @@ const VisondMode = {
   <b>Sound:</b> two ears sit on the cortex, fixed and not drawn: level with each other${sep ? `, ${sep.toFixed(1)} mm apart` : ""},
   either side of the middle of the waves' centres. Each wave has an emitter on its rim where the phase is zero (the
   radius is the detected one, frame by frame), drawn as a dot on the movie. Eight bars, 45° apart, are fixed around the
-  wave's centre; crossing a bar starts that bar's note (C4 at 0°, along +x, then D4, E4, F4, G4, A4, B4, C5 going
-  toward +y, down the image), held until the next bar is crossed, on the instrument chosen (<b>Instrument</b>, below; the
+  wave's centre; crossing a bar starts that bar's note (at first C4 at 0°, along +x, then D4, E4, F4, G4, A4, B4, C5 going
+  toward +y, down the image; <b>Scale</b>, under Waves, gives the bars eight steps of another scale in C, from its first
+  note at or above C4), held until the next bar is crossed, on the instrument chosen (<b>Instrument</b>, below; the
   marimba at first). Between frames the centre, radius
   and rim angle go in a straight line. Each ear hears the emitter softer with distance (0.3 / (1 + d / 2 mm)) and later
   with distance (distance / ear separation × 0.66 ms), and, if <b>Doppler</b> is above 0 (it starts at 0), higher when it comes toward that ear
@@ -195,9 +196,10 @@ const VisondMode = {
   to note with no new attack) or any of the page's ${VISOND.soundfont && VISOND.soundfont.presets ? VISOND.soundfont.presets.length : 128} instruments, the ones the other lanes play (each crossing of a bar starts a new note
   with the instrument's own attack, and the note before ends with its own release; each ear keeps its own delay, level
   and Doppler). The first instrument chosen takes a moment: the instrument file is read then.<br>
-  In <b>Sound settings</b>, under Waves: Doppler, the time difference between the ears, pitch glide while a note holds,
+  In <b>Sound settings</b>, under Waves: Doppler, the instrument, the scale, the time difference between the ears, pitch glide while a note holds,
   skipping stretches with no wave (after 0.6 s of silence the line goes on from the next wave; not while a loop is
-  set), looping the wave on the screen, and the drawing (the dots and the wheel). <b>Volume</b> is the waves' volume.
+  set), looping the wave on the screen, and the drawing (the dots and the wheel); then, at the bottom, the drum the
+  Marks lane plays. <b>Volume</b> is the waves' volume.
   The settings are saved in the address.<br>
   <b>Save clip</b> does not yet carry the waves' sound.<br>`;
   },
