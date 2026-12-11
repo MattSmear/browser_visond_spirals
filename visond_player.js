@@ -38,6 +38,8 @@
 //  - Other sound sources on the same clock (addSource; spiral_sound.js, the rotating waves, 2026-12-11): each is told
 //    when the clock is made anew (reset), every frame what is due (schedule), and when playing stops (end). One may also
 //    ask the line to go on from a later time (skipTo: a stretch with nothing to hear), only when there is no loop.
+//    Save clip's sound has them too (Matt, 2026-12-11: "save clip isn't saving the sound"): a source that offers a
+//    copy of itself (copy) is played into the off-line render, one pass of the loop (addSources).
 "use strict";
 
 const VisondPlayer = (() => {
@@ -609,6 +611,22 @@ const VisondPlayer = (() => {
     sg.bus.gain.setValueAtTime(volume, end - ramp);
     sg.bus.gain.linearRampToValueAtTime(0, end);
   }
+  // The other sound sources (addSource: the rotating waves) into an off-line render, as Play sounds them in one pass of
+  // the loop [a, b): each source's copy (a source of its own, so Play's is left as it was) is given a clock that puts
+  // recording time a at 0 s, then all that is due every 1/60 s, as Play's frames give it, before the render starts. Each
+  // goes into dest, the spikes' gain, as on Play (its Volume, then the limiter).
+  function addSources(ctx, dest, a, b, speed, seconds) {
+    const c = { ctx, dest, A: { tH: a, aA: 0, speed }, loop: { a, b }, lead: LEAD_S, look: LOOK_S, dataTime, audioTime, wrapT, passOf };
+    let added = 0;
+    for (const x of sources) {
+      const y = x.copy ? x.copy() : null;
+      if (!y) continue;
+      y.reset(c, 0);
+      for (let k = 0, now = 0; now < seconds; now = ++k / 60) y.schedule(c, now);
+      added++;
+    }
+    return added;
+  }
   // n samples of the clip plus the `late` the limiter takes, the synth and the limiter in one offline render, paused
   // every CLIP_STEP to take the next notes
   async function renderPaused(a, b, speed, n, late, rate, song) {
@@ -619,6 +637,7 @@ const VisondPlayer = (() => {
     synth.connect(spikes);
     applySettings(synth, cfg);
     addSong(ctx, master, song, speed, cfg.songVol);
+    addSources(ctx, spikes, a, b, speed, (n + late) / rate);
     let notes = 0, failed = null;
     const give = passNotes(a, b, speed, { noteOn: (...x) => { notes++; synth.noteOn(...x); }, noteOff: (...x) => synth.noteOff(...x) });
     give(0);
@@ -666,6 +685,7 @@ const VisondPlayer = (() => {
     mix.master.gain.value = 1;
     src.buffer = input; src.connect(mix.spikes); src.start();
     addSong(ctx, mix.master, song, speed, cfg.songVol);
+    addSources(ctx, mix.spikes, a, b, speed, (n + late) / rate);
     return { buf: await ctx.startRendering(), notes: events.length / 2 };
   }
   async function renderSound(a, b, speed, seconds, rate = CLIP_RATE, how = canPause() ? "paused" : "engine") {
@@ -1931,6 +1951,9 @@ const VisondPlayer = (() => {
       };
       const key = (n) => [n[3].toFixed(7), n[0], n[1], n[2], n[4].toFixed(7)].join(" ");
       const same = (x, y) => x.length === y.length && x.map(key).sort().join() === y.map(key).sort().join();
+      // (these checks are of the notes and the song: other sound sources, the rotating waves', are set aside while they
+      // run; their part of a clip is checked by their own self-test, ?wavesoundtest=1)
+      const otherSources = sources.splice(0);
       try {
         cfg.songOn = false; cfg.spikesOn = true; cfg.sniffOn = true; cfg.on.fill(true); cfg.rollOn.fill(true);
         for (const e of VISOND.events) cfg[evOn(e)] = true;
@@ -2099,6 +2122,7 @@ const VisondPlayer = (() => {
       } catch (err) {
         ok("clip sound: renders", false, err.stack || err.message);
       } finally {
+        sources.push(...otherSources);
         Object.assign(cfg, wasCfg);
         VISOND.events.forEach((e, i) => { cfg[evOn(e)] = evKeys[i]; });
         marks.splice(0, marks.length, ...wasMarks);

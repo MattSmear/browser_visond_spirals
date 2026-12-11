@@ -805,6 +805,7 @@ const SpiralSound = (() => {
     stage.appendChild(cv);
     g = cv.getContext("2d");
     src = makeSource(W.waves, () => ({ ...set }));
+    src.copy = () => makeSource(W.waves, () => ({ ...set }));     // Save clip's sound plays a copy of its own off line
     Sonify.addSource(src);
     settingsUI();
     if (set.prog >= 0) useProgram(set.prog, (t) => { if (ui && ui.instText) ui.instText.textContent = t; });   // (from the address)
@@ -1615,6 +1616,29 @@ const SpiralSound = (() => {
       }
     } catch (err) {
       ok("rendered: the sound of planted waves", false, err.stack || err.message);
+    }
+    // Save clip's sound (Matt, 2026-12-11: "save clip isn't saving the sound"): the player's off-line render, the one
+    // Save clip uses, has the waves in it. A wave whose gate is open at its start, with no other wave sounding near
+    // it: silence before it, then sound from its start's time on the clip's clock ((t - a) / speed); and silence over
+    // a stretch with no wave
+    {
+      const sp = 1 / 20, by = W.waves.slice().sort((x, y) => x.t0 - y.t0);
+      const w = by.find((x) => x.t1 - x.t0 > 0.1 && gateOf(x, x.t0) && !by.some((y) => y !== x && y.t1 > x.t0 - 0.1 && y.t0 < x.t0 + 0.02));
+      let gap = null;                       // 0.3 s with no wave, 0.1 s clear of the one before (its release)
+      for (let i = 1; i < by.length && !gap; i++) {
+        const end = Math.max(...by.slice(0, i).map((y) => y.t1));
+        if (by[i].t0 - end > 0.45) gap = end + 0.1;
+      }
+      if (!w || gap === null) ok("Save clip's sound: the waves are in it", false, { wave: !!w, gap });
+      else {
+        const a = w.t0 - 0.05, b = w.t0 + 0.15, m = await Sonify.renderSound(a, b, sp, (b - a) / sp), R = m.rate;
+        const both = m.channels[0].map((v, i) => Math.abs(v) + Math.abs(m.channels[1][i]));
+        const peak = both.reduce((q, v) => Math.max(q, v), 0), on = both.findIndex((v) => v > 0.01 * peak), want = (w.t0 - a) / sp;
+        const g = await Sonify.renderSound(gap, gap + 0.3, sp, 0.3 / sp), quiet = Math.max(...g.channels.map((x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), 0)));
+        ok("Save clip's sound: the waves are in it, a wave first heard at its start's time on the clip's clock (within 30 ms), silent before it and where no wave is",
+           peak > 1e-3 && on / R >= want - 0.002 && on / R <= want + 0.03 && quiet < 1e-6,
+           { wave: w.i, start: +w.t0.toFixed(3), peak: +peak.toFixed(4), heardAt_s: +(on / R).toFixed(4), wanted_s: +want.toFixed(4), gapAt: +gap.toFixed(3), gapPeak: quiet });
+      }
     }
     // the session's own waves: counted again from waves.json (two or more rows with a rim angle, times increasing)
     {
