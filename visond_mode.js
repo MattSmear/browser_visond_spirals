@@ -125,30 +125,38 @@ const VisondMode = {
   // The help text. Its lane paragraph names the lanes this session has (player.json: sniff, breathing, audio).
   // The help of a session of piano-roll lanes only (the electric fish).
   helpLanes() {
-    const r = VISOND.rolls, silent = r.filter((x) => x.silent).map((x) =>
-      `${x.label}: ${x.silent.toLocaleString("en-US")} of its ${x.times_s.length.toLocaleString("en-US")} marks play nothing, their rows have no note in its note map.`);
+    const r = VISOND.rolls, open = Object.hasOwn(VISOND.scale_maps || {}, VISOND.default_lane_scale) ? VISOND.default_lane_scale : "Chromatic (12-tone)",
+      dotted = r.some((x) => x.color && x.dot_x);
+    let vLo = Infinity, vHi = -Infinity;       // the loudness range of this session's notes (MIDI velocity), read from its data
+    for (const x of r) for (const v of x.velocity) { if (v < vLo) vLo = v; if (v > vHi) vHi = v; }
+    const velRange = vLo <= vHi ? ` onto MIDI velocity ${vLo} to ${vHi}` : "";
     return `
   <b>Zoom time:</b> mouse wheel. On a trackpad: two-finger vertical scroll, or pinch.<br>
   <b>Pan:</b> drag. Arrow keys also pan; so does a sideways two-finger swipe.<br>
   <b>Box zoom:</b> Ctrl + drag, ⌘ + drag on a Mac, or right-drag.<br>
   <b>Keys:</b> R whole session, + / − zoom time, S or space play and stop, M mark.<br><br>
   ${VisondMode.helpLoop()}<br><br>
-  <b>Lanes</b>, one for each fish (${r.map((x) => x.label).join(", ")}): one mark for each pulse in the data table,
-  at its time, as long as its note, in one of ${r[0].n_rows} rows. The row is 1 over the time since the previous pulse
-  of <b>any</b> fish, in log steps from ${(+r[0].edges_hz[0].toPrecision(3))} Hz (bottom) to
+  <b>Lanes</b>, one for each fish (${r.map((x) => x.label).join(", ")}): one mark for each pulse in the data table
+  except each fish's first (it has no earlier pulse of its own), at its time, as long as its note, in one of ${r[0].n_rows}
+  rows. The row is 1 over the time since the previous pulse of <b>the same</b> fish, in log steps from ${(+r[0].edges_hz[0].toPrecision(3))} Hz (bottom) to
   ${(+r[0].edges_hz[r[0].n_rows].toPrecision(4))} Hz (top), over the whole session. A mark means at least one pulse in
   that row in that screen column. Point at it to read the rates of its row, the note it plays, its loudness and its time.
   Nothing is filtered: a pulse the table gives to the wrong fish is drawn in that fish's lane.
   ${VISOND.left_out ? `${VISOND.left_out} pulses before time 0, before the video starts, are left out. ` : ""}Right-click a lane to hide it; its room goes to the video, until the video fills the window's width.<br><br>
+  ${dotted ? `<b>Colors and dots:</b> each fish has one color. Its lane's marks are drawn in it, and each of its pulses that has a
+  place in the table puts a dot of it on the video, at the fish's head. The dot is opaque when its pulse plays and fades away
+  over the <b>Fade</b> of <b>Sound settings</b>, <b>Dots</b> (seconds of the recording, so a slower Speed keeps it longer),
+  staying where it was put. Playing, the dots are those of the playhead's time; otherwise those of the time the video shows (the
+  pointer's, else the middle of the view). <b>Show</b> turns the dots off and <b>Size</b> sets how big they are. The dots of a
+  lane you hide go with it. A saved clip has them while Show is on.<br><br>` : ""}
   <b>Play:</b> the picture scrolls under a line and each mark crossing it plays its note, with its own loudness (the
-  pulse's peak size, scaled within that fish) and length (from the width of its waveform). <b>Speed</b>, next to Play,
-  is how fast it goes compared with real time. In <b>Sound settings</b> each fish can be switched off or given another
-  instrument.<br><br>
-  <b>Scale</b> (in <b>Sound settings</b>) opens on each fish's own note map: the fish's rows are shifted up by its own
-  number of semitones, then each note is moved to a note of its map. ${silent.join(" ")} Choosing a scale and key
-  replaces every fish's map with that scale, the way Ableton Live's Scale effect does it: each note moves to a note of
-  the scale inside its own octave, so neighboring rows often play the same note and each fish keeps its range. Then no
-  row is silent. The picture does not change.<br><br>
+  smaller of the pulse's two phases divided by the larger, ranked within that fish${velRange}) and length (from the width of its waveform). <b>Speed</b>, next to Play,
+  is how fast it goes compared with real time. In <b>Sound settings</b> each fish can be switched off, given another
+  instrument${VISOND.lane_volume ? ` or turned up or down with its own small slider (its MIDI volume, 0 to 127)` : ""}.<br><br>
+  <b>Scale</b> and <b>Key</b> (in <b>Sound settings</b>) open on ${open} in C: each fish's rows are shifted up by
+  its own number of semitones, then each note moves to a note of the scale and key inside its own octave, the way
+  Ableton Live's Scale effect does it, so with a scale of fewer than twelve notes neighboring rows often play the same note,
+  and each fish keeps its range. No row is silent. The picture does not change.<br><br>
   <b>Video:</b> above the lanes. It shows the frame at the time under the pointer, otherwise at the middle of the view;
   while playing it follows the playhead. Drag the bar under it to change its height (double-click: back).<br>
   The view and the sound settings are saved in the address, so they can be bookmarked.`;
@@ -161,10 +169,15 @@ const VisondMode = {
   <b>Mark:</b> while playing, <b>M</b> drops a mark where the line is, on the <b>Marks</b> lane. From the next time the
   line reaches it, it plays a drum sound (<b>Marks</b> under <b>Drums</b> in <b>Sound settings</b>). Marks are not saved
   yet: reloading the page clears them.<br>
-  <b>Save clip</b> (next to Play) saves the loop as a video file at the Speed chosen, to the browser's downloads: the
-  plot as Play shows it, with the notes Play plays (as set in <b>Sound settings</b>)${VISOND.audio ? ` and, only when
-  <b>Song</b> is checked, the recording's own sound` : ""}, at most 60 s long. The sound in the file is AAC, or Opus
-  where the browser cannot make AAC (Firefox).`;
+  <b>Save menu</b> (next to Play) opens a menu at the upper left with a box for each thing it can save from the loop, at the
+  Speed chosen, to the browser's downloads. <b>ViSoND (video + sound)</b> is a video file of the plot as Play shows it, with the
+  notes Play plays (as set in <b>Sound settings</b>)${VISOND.audio ? ` and, only when <b>Song</b> is checked, the recording's own sound` : ""},
+  at most 300 s long (the loop divided by the Speed); the sound in it is AAC, or Opus where the browser cannot make AAC
+  (Firefox). <b>Video only</b> is the same picture without the sound. <b>Sound only</b> is the sound alone, a WAV file (16 bits,
+  48 kHz, stereo). <b>MIDI file</b> is the notes, one track for each instrument with its volume, pan and release, in a Standard
+  MIDI File; what is not a MIDI note (a drum sample${VISOND.audio ? `, the recording's own sound` : ""}, the rotating waves' sound) is not in it.
+  Tick what you want, then press <b>Save</b>. With several things ticked the browser may ask once to allow several downloads:
+  choose Allow.`;
   },
 
   // The sound of the rotating waves (spiral_sound.js).
@@ -201,7 +214,7 @@ const VisondMode = {
   set), looping the wave on the screen, and the drawing (the dots and the wheel); then, at the bottom, the drum the
   Marks lane plays. <b>Volume</b> is the waves' volume.
   The settings are saved in the address.<br>
-  <b>Save clip</b> does not yet carry the waves' sound.<br>`;
+  <b>Save menu</b> puts the waves' sound in the video and the sound file; the MIDI file has only the notes.<br>`;
   },
 
   // The help of a session of image lanes (ViSoND/spirals/make_page.py: the rotating waves of a widefield session).
