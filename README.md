@@ -79,3 +79,9 @@ averaged over three frames), it is silent.
 Made with ViSoND, https://github.com/Smear-Lab/ViSoND.
 
 No license has been chosen yet for the changes made in this repository.
+
+## Drum sounds
+
+The drum sounds are samples of a real Roland TR-808 Rhythm Composer: *Roland TR-808 Rhythm Composer Sound Sample Set 1.0.0* (1994) by
+Michael Fischer (Technopolis), 116 sounds recorded from the machine, 16 bits, 44.1 kHz. They are in the TidalCycles repository
+https://github.com/tidalcycles/sounds-tr808-fischer, whose LICENSE file is CC0 1.0. `data/drum_samples.sf2` holds them; the page's **Sound settings** offers them under Drums.
